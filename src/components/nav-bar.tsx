@@ -23,7 +23,7 @@ export function NavBar({ profile }: { profile: Profile }) {
         </div>
         <div className="flex items-center gap-4">
           <div className="text-right text-sm">
-            <p className="text-white">{profile.full_name || profile.email}</p>
+            <p className="text-white">{profile.email}</p>
             <p className="text-xs uppercase tracking-wide text-indigo-400">
               {profile.role}
             </p>

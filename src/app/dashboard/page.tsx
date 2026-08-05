@@ -15,46 +15,34 @@ function StatCard({ label, value }: { label: string; value: string }) {
 
 async function AdminOverview() {
   const supabase = await createClient();
-  const { month, year } = currentPeriod();
+  const month = currentPeriod();
 
   const [{ data: agents }, { data: production }] = await Promise.all([
-    supabase.from("agents").select("*").order("full_name"),
-    supabase
-      .from("monthly_production")
-      .select("*")
-      .eq("period_month", month)
-      .eq("period_year", year),
+    supabase.from("agents").select("*").order("name"),
+    supabase.from("monthly_production").select("*").eq("month", month),
   ]);
 
   const agentList = (agents ?? []) as Agent[];
   const productionList = (production ?? []) as MonthlyProduction[];
 
-  const totalProduction = productionList.reduce(
-    (sum, p) => sum + Number(p.production_amount),
-    0,
-  );
-  const totalTarget = agentList
-    .filter((a) => a.status === "active")
-    .reduce((sum, a) => sum + Number(a.monthly_target), 0);
-  const attainment = totalTarget > 0 ? (totalProduction / totalTarget) * 100 : 0;
+  const totalPremium = productionList.reduce((sum, p) => sum + Number(p.premium), 0);
+  const totalDeals = productionList.reduce((sum, p) => sum + Number(p.deals_closed), 0);
 
-  const productionByAgent = new Map(
-    productionList.map((p) => [p.agent_id, p]),
-  );
+  const productionByAgent = new Map(productionList.map((p) => [p.agent_id, p]));
 
   const leaderboard = [...agentList]
     .map((agent) => ({
       agent,
-      production: productionByAgent.get(agent.id)?.production_amount ?? 0,
+      premium: productionByAgent.get(agent.id)?.premium ?? 0,
     }))
-    .sort((a, b) => Number(b.production) - Number(a.production))
+    .sort((a, b) => Number(b.premium) - Number(a.premium))
     .slice(0, 5);
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-white">
-          Overview &mdash; {formatMonth(month, year)}
+          Overview &mdash; {formatMonth(month)}
         </h1>
         <p className="mt-1 text-slate-400">
           Roster and production summary across all agents.
@@ -62,9 +50,9 @@ async function AdminOverview() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Active agents" value={String(agentList.filter((a) => a.status === "active").length)} />
-        <StatCard label="Production this month" value={formatCurrency(totalProduction)} />
-        <StatCard label="Target attainment" value={`${attainment.toFixed(0)}%`} />
+        <StatCard label="Agents" value={String(agentList.length)} />
+        <StatCard label="Premium this month" value={formatCurrency(totalPremium)} />
+        <StatCard label="Deals closed this month" value={String(totalDeals)} />
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-900">
@@ -84,16 +72,16 @@ async function AdminOverview() {
               .
             </li>
           )}
-          {leaderboard.map(({ agent, production }) => (
+          {leaderboard.map(({ agent, premium }) => (
             <li key={agent.id} className="flex items-center justify-between px-5 py-3">
               <Link
                 href={`/dashboard/agents/${agent.id}`}
                 className="text-slate-200 hover:text-white"
               >
-                {agent.full_name}
+                {agent.name}
               </Link>
               <span className="font-medium text-white">
-                {formatCurrency(Number(production))}
+                {formatCurrency(Number(premium))}
               </span>
             </li>
           ))}
@@ -112,7 +100,7 @@ async function AgentOverview() {
   const { data: agent } = await supabase
     .from("agents")
     .select("*")
-    .eq("profile_id", user!.id)
+    .eq("user_id", user!.id)
     .maybeSingle();
 
   if (!agent) {
@@ -128,34 +116,25 @@ async function AgentOverview() {
     .from("monthly_production")
     .select("*")
     .eq("agent_id", agent.id)
-    .order("period_year", { ascending: false })
-    .order("period_month", { ascending: false });
+    .order("month", { ascending: false });
 
   const productionHistory = (history ?? []) as MonthlyProduction[];
-  const { month, year } = currentPeriod();
-  const current = productionHistory.find(
-    (p) => p.period_month === month && p.period_year === year,
-  );
-  const attainment = agent.monthly_target
-    ? ((Number(current?.production_amount ?? 0)) / Number(agent.monthly_target)) * 100
-    : 0;
+  const month = currentPeriod();
+  const current = productionHistory.find((p) => p.month === month);
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-white">
-          Welcome back, {agent.full_name}
-        </h1>
-        <p className="mt-1 text-slate-400">{formatMonth(month, year)} snapshot</p>
+        <h1 className="text-2xl font-bold text-white">Welcome back, {agent.name}</h1>
+        <p className="mt-1 text-slate-400">{formatMonth(month)} snapshot</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <StatCard
-          label="Production this month"
-          value={formatCurrency(Number(current?.production_amount ?? 0))}
+          label="Premium this month"
+          value={formatCurrency(Number(current?.premium ?? 0))}
         />
-        <StatCard label="Monthly target" value={formatCurrency(Number(agent.monthly_target))} />
-        <StatCard label="Target attainment" value={`${attainment.toFixed(0)}%`} />
+        <StatCard label="Deals closed this month" value={String(current?.deals_closed ?? 0)} />
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-900">
@@ -166,25 +145,23 @@ async function AgentOverview() {
           <thead className="text-slate-400">
             <tr>
               <th className="px-5 py-3 font-medium">Month</th>
-              <th className="px-5 py-3 font-medium">Production</th>
-              <th className="px-5 py-3 font-medium">Units</th>
-              <th className="px-5 py-3 font-medium">Commission</th>
+              <th className="px-5 py-3 font-medium">Deals closed</th>
+              <th className="px-5 py-3 font-medium">Premium</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800 text-slate-200">
             {productionHistory.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-5 py-4 text-slate-400">
+                <td colSpan={3} className="px-5 py-4 text-slate-400">
                   No production entries yet.
                 </td>
               </tr>
             )}
             {productionHistory.map((p) => (
               <tr key={p.id}>
-                <td className="px-5 py-3">{formatMonth(p.period_month, p.period_year)}</td>
-                <td className="px-5 py-3">{formatCurrency(Number(p.production_amount))}</td>
-                <td className="px-5 py-3">{p.units_sold}</td>
-                <td className="px-5 py-3">{formatCurrency(Number(p.commission_amount))}</td>
+                <td className="px-5 py-3">{formatMonth(p.month)}</td>
+                <td className="px-5 py-3">{p.deals_closed}</td>
+                <td className="px-5 py-3">{formatCurrency(Number(p.premium))}</td>
               </tr>
             ))}
           </tbody>

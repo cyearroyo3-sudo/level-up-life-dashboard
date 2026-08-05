@@ -17,23 +17,13 @@ export async function createAgent(formData: FormData) {
   await requireAdmin();
   const supabase = await createClient();
 
-  const full_name = String(formData.get("full_name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim() || null;
-  const phone = String(formData.get("phone") ?? "").trim() || null;
-  const hire_date = String(formData.get("hire_date") ?? "").trim() || null;
-  const monthly_target = Number(formData.get("monthly_target") ?? 0) || 0;
+  const name = String(formData.get("name") ?? "").trim();
 
-  if (!full_name) {
-    throw new Error("Full name is required.");
+  if (!name) {
+    throw new Error("Name is required.");
   }
 
-  const { error } = await supabase.from("agents").insert({
-    full_name,
-    email,
-    phone,
-    hire_date,
-    monthly_target,
-  });
+  const { error } = await supabase.from("agents").insert({ name });
 
   if (error) throw new Error(error.message);
 
@@ -45,21 +35,13 @@ export async function updateAgent(formData: FormData) {
   const supabase = await createClient();
 
   const id = String(formData.get("id") ?? "");
-  const full_name = String(formData.get("full_name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim() || null;
-  const phone = String(formData.get("phone") ?? "").trim() || null;
-  const hire_date = String(formData.get("hire_date") ?? "").trim() || null;
-  const monthly_target = Number(formData.get("monthly_target") ?? 0) || 0;
-  const status = String(formData.get("status") ?? "active");
+  const name = String(formData.get("name") ?? "").trim();
 
-  if (!id || !full_name) {
-    throw new Error("Agent id and full name are required.");
+  if (!id || !name) {
+    throw new Error("Agent id and name are required.");
   }
 
-  const { error } = await supabase
-    .from("agents")
-    .update({ full_name, email, phone, hire_date, monthly_target, status })
-    .eq("id", id);
+  const { error } = await supabase.from("agents").update({ name }).eq("id", id);
 
   if (error) throw new Error(error.message);
 
